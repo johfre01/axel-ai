@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot — Teknisk rapport</title>
+    <style>
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 0 20px;
+            line-height: 1.6;
+            color: #333;
+            background: #fafafa;
+        }
+        h1 {
+            border-bottom: 3px solid #6c47ff;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #6c47ff;
+            margin-top: 30px;
+        }
+        code {
+            background: #eee;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.95em;
+        }
+        pre {
+            background: #2b2b2b;
+            color: #f8f8f2;
+            padding: 16px;
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0;
+        }
+        th, td {
+            text-align: left;
+            padding: 10px 14px;
+            border: 1px solid #ddd;
+        }
+        th {
+            background: #6c47ff;
+            color: #fff;
+        }
+        .diagram {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            font-family: monospace;
+            white-space: pre;
+            line-height: 1.4;
+        }
+        footer {
+            margin-top: 40px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            font-size: 0.85em;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Chatbot — Teknisk rapport</h1>
+
+<h2>Översikt</h2>
+<p>
+    Chatboten är ett Python-program som körs i terminalen och låter användaren föra en
+    konversation med Anthropics språkmodell <strong>Claude</strong> via deras API.
+    Programmet håller reda på hela konversationshistoriken så att modellen kan referera
+    till tidigare meddelanden.
+</p>
+
+<h2>Teknikstack</h2>
+<table>
+    <tr><th>Komponent</th><th>Detalj</th></tr>
+    <tr><td>Språk</td><td>Python</td></tr>
+    <tr><td>SDK</td><td><code>anthropic</code> (officiellt Python-bibliotek)</td></tr>
+    <tr><td>Modell</td><td>claude-sonnet-4-20250514</td></tr>
+    <tr><td>Autentisering</td><td>Miljövariabeln <code>ANTHROPIC_API_KEY</code></td></tr>
+</table>
+
+<h2>Så fungerar det</h2>
+
+<div class="diagram">
+┌────────────┐         ┌──────────────┐         ┌─────────────┐
+│            │  input   │              │  HTTP    │             │
+│  Användare ├────────&gt; │  chatbot.py  ├────────&gt; │ Anthropic   │
+│            │         │              │         │ API         │
+│            │ &lt;────────┤              │ &lt;────────┤             │
+│            │  print   │              │  JSON    │             │
+└────────────┘         └──────────────┘         └─────────────┘
+</div>
+
+<ol>
+    <li>
+        <strong>Initiering</strong> — Programmet skapar en <code>anthropic.Anthropic()</code>-klient
+        som automatiskt läser API-nyckeln från miljövariabeln <code>ANTHROPIC_API_KEY</code>.
+        En tom lista <code>messages</code> initieras för att lagra konversationshistoriken.
+    </li>
+    <li>
+        <strong>Inmatning</strong> — Användaren skriver ett meddelande i terminalen.
+        Innan meddelandet skickas vidare kontrolleras om det är ett kommando
+        (<code>/reset</code> eller <code>/quit</code>).
+    </li>
+    <li>
+        <strong>API-anrop</strong> — Meddelandet läggs till i <code>messages</code>-listan
+        och hela listan skickas till Anthropics Messages API. Eftersom alla tidigare
+        meddelanden inkluderas kan modellen referera till hela konversationen.
+    </li>
+    <li>
+        <strong>Svar</strong> — Modellens svar läggs till i <code>messages</code>-listan
+        (med rollen <code>assistant</code>) och skrivs ut i terminalen.
+    </li>
+    <li>
+        <strong>Upprepning</strong> — Loopen fortsätter tills användaren skriver <code>/quit</code>.
+    </li>
+</ol>
+
+<h2>Kommandon</h2>
+<table>
+    <tr><th>Kommando</th><th>Beskrivning</th></tr>
+    <tr><td><code>/reset</code></td><td>Rensar konversationshistoriken och startar en ny session.</td></tr>
+    <tr><td><code>/quit</code></td><td>Avslutar programmet.</td></tr>
+</table>
+
+<h2>Konversationsminne</h2>
+<p>
+    Minnet fungerar genom att varje meddelande — både från användaren och från assistenten —
+    sparas i en Python-lista. Vid varje nytt API-anrop skickas hela listan, vilket ger
+    modellen full kontext. Kommandot <code>/reset</code> tömmer listan, vilket
+    i praktiken ger modellen "minnesförlust" och startar en fräsch konversation.
+</p>
+
+<h2>Källkod</h2>
+<pre>
+import anthropic
+
+
+def main():
+    client = anthropic.Anthropic()
+    messages = []
+
+    print("Chatbot redo! Skriv /reset för att rensa konversationen, /quit för att avsluta.")
+
+    while True:
+        user_input = input("\nYou: ")
+
+        if user_input.strip() == "/quit":
+            print("Hejdå!")
+            break
+
+        if user_input.strip() == "/reset":
+            messages = []
+            print("Konversationen har rensats.")
+            continue
+
+        messages.append({"role": "user", "content": user_input})
+
+        response = client.messages.create(
+            model="claude-sonnet-4-20250514",
+            max_tokens=1024,
+            messages=messages,
+        )
+
+        assistant_text = response.content[0].text
+        messages.append({"role": "assistant", "content": assistant_text})
+
+        print(f"\nAssistant: {assistant_text}")
+
+
+if __name__ == "__main__":
+    main()
+</pre>
+
+<footer>
+    Rapport genererad 2026-04-03
+</footer>
+
+</body>
+</html>
